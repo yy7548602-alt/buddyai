@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BuddyAI</title>
+<style>
+body{font-family:sans-serif;background:#0f172a;color:#fff;margin:0;display:flex;flex-direction:column;height:100vh}
+header{padding:14px;text-align:center;font-size:22px;font-weight:bold;background:#1e293b}
+#chat{flex:1;overflow-y:auto;padding:14px}
+.msg{max-width:82%;padding:10px 14px;border-radius:16px;margin:8px 0;line-height:1.6;white-space:pre-wrap}
+.me{background:#2563eb;margin-right:auto}
+.bot{background:#334155;margin-left:auto}
+#bar{display:flex;gap:8px;padding:10px;background:#1e293b}
+input{flex:1;padding:12px;border-radius:24px;border:0;font-size:16px}
+button{border:0;border-radius:50%;width:48px;height:48px;font-size:20px;background:#2563eb;color:#fff}
+#mic{background:#dc2626}
+</style>
+</head>
+<body>
+<header>🤖 BuddyAI</header>
+<div id="chat"></div>
+<div id="bar">
+<input id="txt" placeholder="اكتب رسالتك...">
+<button id="mic">🎤</button>
+<button id="send">➤</button>
+</div>
+<script>
+let key=localStorage.getItem('groqKey');
+if(!key){key=prompt('الصق مفتاح Groq API');if(key)localStorage.setItem('groqKey',key.trim());}
+const chat=document.getElementById('chat'),txt=document.getElementById('txt');
+let history=[{role:'system',content:'أنت BuddyAI، مساعد ذكي ودود. جاوب بالدارجة المغربية أو بلغة المستخدم، باختصار ووضوح.'}];
+function add(t,c){const d=document.createElement('div');d.className='msg '+c;d.textContent=t;chat.appendChild(d);chat.scrollTop=chat.scrollHeight;return d;}
+function speak(t){try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='ar-MA';speechSynthesis.speak(u);}catch(e){}}
+async function ask(q){
+ if(!q.trim())return;
+ add(q,'me');txt.value='';
+ const wait=add('...كنفكر','bot');
+ history.push({role:'user',content:q});
+ try{
+  const r=await fetch('https://api.groq.com/openai/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify({model:'llama-3.3-70b-versatile',messages:history})});
+  const j=await r.json();
+  const a=j.choices[0].message.content;
+  wait.textContent=a;history.push({role:'assistant',content:a});speak(a);
+ }catch(e){wait.textContent='وقع خطأ، تأكد من المفتاح والإنترنت.';}
+}
+document.getElementById('send').onclick=()=>ask(txt.value);
+txt.onkeydown=e=>{if(e.key==='Enter')ask(txt.value);};
+let rec,chunks=[],recording=false;
+const mic=document.getElementById('mic');
+mic.onclick=async()=>{
+ if(recording){rec.stop();return;}
+ try{
+  const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+  rec=new MediaRecorder(stream);chunks=[];
+  rec.ondataavailable=e=>chunks.push(e.data);
+  rec.onstop=async()=>{
+   recording=false;mic.textContent='🎤';
+   stream.getTracks().forEach(t=>t.stop());
+   const fd=new FormData();
+   fd.append('file',new Blob(chunks,{type:'audio/webm'}),'a.webm');
+   fd.append('model','whisper-large-v3-turbo');
+   fd.append('language','ar');
+   const wait=add('🎧 كنسمع...','bot');
+   try{
+    const r=await fetch('https://api.groq.com/openai/v1/audio/transcriptions',{method:'POST',headers:{'Authorization':'Bearer '+key},body:fd});
+    const j=await r.json();wait.remove();ask(j.text);
+   }catch(e){wait.textContent='ما قدرتش نسمع الصوت.';}
+  };
+  rec.start();recording=true;mic.textContent='⏹️';
+ }catch(e){alert('خاصك تسمح بالميكروفون');}
+};
+add('سلام! أنا BuddyAI، كتب ليا ولا اضغط على الميكروفون وتكلم 🎤','bot');
+</script>
+</body>
+</html>
